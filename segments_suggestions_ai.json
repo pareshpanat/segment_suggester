@@ -1,0 +1,278 @@
+{
+  "connection": {
+    "schema": null,
+    "url_driver": "sqlite"
+  },
+  "metadata": {
+    "schema": null,
+    "tables": {
+      "carts": {
+        "columns": [
+          "id",
+          "user_id",
+          "updated_at",
+          "status"
+        ],
+        "pk": [
+          "id"
+        ],
+        "fks": [
+          {
+            "constrained_columns": [
+              "user_id"
+            ],
+            "referred_table": "users",
+            "referred_columns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      "events": {
+        "columns": [
+          "id",
+          "user_id",
+          "event_name",
+          "event_time"
+        ],
+        "pk": [
+          "id"
+        ],
+        "fks": [
+          {
+            "constrained_columns": [
+              "user_id"
+            ],
+            "referred_table": "users",
+            "referred_columns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      "orders": {
+        "columns": [
+          "id",
+          "user_id",
+          "order_date",
+          "amount",
+          "status"
+        ],
+        "pk": [
+          "id"
+        ],
+        "fks": [
+          {
+            "constrained_columns": [
+              "user_id"
+            ],
+            "referred_table": "users",
+            "referred_columns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      "subscriptions": {
+        "columns": [
+          "id",
+          "user_id",
+          "status",
+          "started_at",
+          "current_period_end",
+          "canceled_at"
+        ],
+        "pk": [
+          "id"
+        ],
+        "fks": [
+          {
+            "constrained_columns": [
+              "user_id"
+            ],
+            "referred_table": "users",
+            "referred_columns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      "users": {
+        "columns": [
+          "id",
+          "email",
+          "phone",
+          "country",
+          "state",
+          "city",
+          "created_at",
+          "last_login"
+        ],
+        "pk": [
+          "id"
+        ],
+        "fks": []
+      }
+    }
+  },
+  "stats": {
+    "carts": {
+      "row_count": 2,
+      "examples": {
+        "id": [
+          1,
+          2
+        ],
+        "user_id": [
+          3,
+          5
+        ]
+      },
+      "date_ranges": {
+        "updated_at": {
+          "min": "2025-09-25",
+          "max": "2025-09-29"
+        }
+      }
+    },
+    "events": {
+      "row_count": 6,
+      "examples": {
+        "id": [
+          1,
+          2,
+          3
+        ],
+        "user_id": [
+          1,
+          2,
+          3
+        ]
+      },
+      "date_ranges": {
+        "event_time": {
+          "min": "2025-03-15",
+          "max": "2025-09-29"
+        }
+      }
+    },
+    "orders": {
+      "row_count": 6,
+      "examples": {
+        "id": [
+          1,
+          2,
+          3
+        ],
+        "user_id": [
+          1,
+          2,
+          3
+        ]
+      },
+      "date_ranges": {
+        "order_date": {
+          "min": "2025-01-24",
+          "max": "2025-09-28"
+        }
+      }
+    },
+    "subscriptions": {
+      "row_count": 3,
+      "examples": {
+        "id": [
+          1,
+          2,
+          3
+        ],
+        "user_id": [
+          1,
+          2,
+          3
+        ]
+      },
+      "date_ranges": {}
+    },
+    "users": {
+      "row_count": 5,
+      "examples": {
+        "id": [
+          1,
+          2,
+          3
+        ],
+        "email": [
+          "alice@example.com",
+          "bob@example.com",
+          "carol@example.com"
+        ]
+      },
+      "date_ranges": {
+        "created_at": {
+          "min": "2024-08-27",
+          "max": "2025-09-26"
+        },
+        "last_login": {
+          "min": "2025-03-15",
+          "max": "2025-09-30"
+        }
+      }
+    }
+  },
+  "segments": [
+    {
+      "name": "New Users Last 30 Days",
+      "description": "Users who have signed up in the last 30 days.",
+      "rationale": "Target new users for activation campaigns to engage them early.",
+      "sql": "SELECT id FROM users WHERE created_at >= DATE('now', '-30 day')"
+    },
+    {
+      "name": "Inactive Users 30-60 Days",
+      "description": "Users who have not logged in for 30 to 60 days.",
+      "rationale": "Re-engage users who have been inactive to prevent churn.",
+      "sql": "SELECT id FROM users WHERE last_login BETWEEN DATE('now', '-60 day') AND DATE('now', '-30 day')"
+    },
+    {
+      "name": "High Value Customers",
+      "description": "Users who have spent more than $500 in total.",
+      "rationale": "Target high-value customers for loyalty and upsell campaigns.",
+      "sql": "SELECT user_id FROM orders GROUP BY user_id HAVING SUM(amount) > 500"
+    },
+    {
+      "name": "Churned Subscribers",
+      "description": "Users whose subscriptions were canceled in the last 30 days.",
+      "rationale": "Win-back campaigns for recently churned subscribers.",
+      "sql": "SELECT user_id FROM subscriptions WHERE status = 'canceled' AND canceled_at >= DATE('now', '-30 day')"
+    },
+    {
+      "name": "Active Subscribers",
+      "description": "Users with active subscriptions.",
+      "rationale": "Engage active subscribers with exclusive offers to increase retention.",
+      "sql": "SELECT user_id FROM subscriptions WHERE status = 'active'"
+    },
+    {
+      "name": "Cart Abandoners",
+      "description": "Users with carts updated in the last 7 days but not converted to orders.",
+      "rationale": "Target users who have shown purchase intent but haven't completed the transaction.",
+      "sql": "SELECT DISTINCT c.user_id FROM carts c LEFT JOIN orders o ON c.user_id = o.user_id WHERE c.status = 'open' AND c.updated_at >= DATE('now', '-7 day') AND o.id IS NULL"
+    },
+    {
+      "name": "Frequent Buyers",
+      "description": "Users who have made more than 5 purchases.",
+      "rationale": "Identify frequent buyers for loyalty rewards and retention.",
+      "sql": "SELECT user_id FROM orders GROUP BY user_id HAVING COUNT(id) > 5"
+    },
+    {
+      "name": "Recent Purchasers",
+      "description": "Users who made a purchase in the last 30 days.",
+      "rationale": "Follow-up with recent purchasers for feedback or cross-sell opportunities.",
+      "sql": "SELECT DISTINCT user_id FROM orders WHERE order_date >= DATE('now', '-30 day')"
+    },
+    {
+      "name": "Referral Program Participants",
+      "description": "Users who have participated in referral events.",
+      "rationale": "Encourage users who have referred others to continue doing so.",
+      "sql": "SELECT DISTINCT user_id FROM events WHERE event_name = 'referral'"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+sqlalchemy>=2.0
+# Drivers (install as needed)
+psycopg[binary]>=3.2 ; platform_system != "Windows"   # Postgres/Redshift
+pymysql>=1.1.0                                        # MySQL
+snowflake-sqlalchemy>=1.5.3                           # Snowflake
+# For AI-powered script:
+openai

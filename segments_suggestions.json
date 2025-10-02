@@ -1,0 +1,80 @@
+{
+  "connection": {
+    "schema": null
+  },
+  "mapping": {
+    "users": "users",
+    "orders": "orders",
+    "events": "events",
+    "carts": "carts",
+    "subscriptions": "subscriptions"
+  },
+  "segments": [
+    {
+      "name": "Active last 30d (last_login)",
+      "description": "Users who logged in or were active in the last 30 days.",
+      "rationale": "Targets engaged users based on users.last_login.",
+      "sql": "SELECT u.id AS user_id, u.email AS identifier\nFROM users u\nWHERE u.last_login >= CURRENT_DATE - INTERVAL '30 day';"
+    },
+    {
+      "name": "High LTV (top 10%)",
+      "description": "Top 10% customers by total spend.",
+      "rationale": "RFM-style high-value cohort computed from orders.amount.",
+      "sql": "WITH spend AS (\n  SELECT user_id AS uid, SUM(amount) AS total_spend\n  FROM orders\n  GROUP BY user_id\n),\nranked AS (\n  SELECT uid, total_spend,\n         NTILE(10) OVER (ORDER BY total_spend DESC) AS decile\n  FROM spend\n)\nSELECT u.id AS user_id, u.email AS identifier, r.total_spend\nFROM ranked r\nJOIN users u ON u.id = r.uid\nWHERE r.decile = 1;"
+    },
+    {
+      "name": "Churn risk (no purchase 90d, had \u22652 before)",
+      "description": "Customers with at least 2 past purchases but none in last 90 days.",
+      "rationale": "Good for win-back campaigns.",
+      "sql": "WITH hist AS (\n  SELECT user_id AS uid,\n         COUNT(*) FILTER (WHERE order_date < CURRENT_DATE - INTERVAL '90 day') AS before_cnt,\n         COUNT(*) FILTER (WHERE order_date >= CURRENT_DATE - INTERVAL '90 day') AS recent_cnt\n  FROM orders\n  GROUP BY user_id\n)\nSELECT u.id AS user_id, u.email AS identifier\nFROM hist h\nJOIN users u ON u.id = h.uid\nWHERE h.before_cnt >= 2 AND h.recent_cnt = 0;"
+    },
+    {
+      "name": "First-time buyers (last 7d)",
+      "description": "Users whose first purchase happened within the last 7 days.",
+      "rationale": "Great for onboarding/upsell sequence.",
+      "sql": "WITH first_order AS (\n  SELECT user_id AS uid, MIN(order_date) AS first_at\n  FROM orders\n  GROUP BY user_id\n)\nSELECT u.id AS user_id, u.email AS identifier, f.first_at\nFROM first_order f\nJOIN users u ON u.id = f.uid\nWHERE f.first_at >= CURRENT_DATE - INTERVAL '7 day';"
+    },
+    {
+      "name": "New signups (14d) with no purchase",
+      "description": "Recently registered users who haven\u2019t purchased yet.",
+      "rationale": "Nurture flows and coupon nudges.",
+      "sql": "WITH buyers AS (\n  SELECT DISTINCT user_id AS uid FROM orders\n)\nSELECT u.id AS user_id, u.email AS identifier\nFROM users u\nLEFT JOIN buyers b ON b.uid = u.id\nWHERE u.created_at >= CURRENT_DATE - INTERVAL '14 day'\n  AND b.uid IS NULL;"
+    },
+    {
+      "name": "Cart abandoners (last 7d)",
+      "description": "Users with a cart updated recently but not checked out.",
+      "rationale": "Classic recovery campaign.",
+      "sql": "WITH carted AS (\n  SELECT DISTINCT user_id AS uid\n  FROM carts c\n  WHERE c.updated_at >= CURRENT_DATE - INTERVAL '7 day'\n  AND c.status NOT IN ('completed','purchased')\n)\nSELECT u.id AS user_id, u.email AS identifier\nFROM carted x\nJOIN users u ON u.id = x.uid;"
+    },
+    {
+      "name": "Subs expiring soon (\u226414d)",
+      "description": "Active subscribers whose current period ends within 14 days.",
+      "rationale": "Renewal reminders / save offers.",
+      "sql": "SELECT u.id AS user_id, u.email AS identifier, s.current_period_end AS period_end\nFROM subscriptions s\nJOIN users u ON u.id = s.user_id\nWHERE s.current_period_end BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '14 day'\n  AND s.status = 'active';"
+    },
+    {
+      "name": "Recently canceled (last 30d)",
+      "description": "Subscribers who canceled in the last 30 days.",
+      "rationale": "Win-back before they churn for good.",
+      "sql": "SELECT u.id AS user_id, u.email AS identifier, s.canceled_at AS canceled_at\nFROM subscriptions s\nJOIN users u ON u.id = s.user_id\nWHERE s.canceled_at >= CURRENT_DATE - INTERVAL '30 day';"
+    },
+    {
+      "name": "Geo cohort by country",
+      "description": "Users grouped by location field country for localized promos.",
+      "rationale": "Tailor campaigns by geography.",
+      "sql": "SELECT country, COUNT(*) AS users\nFROM users\nGROUP BY country\nORDER BY users DESC;"
+    },
+    {
+      "name": "Power users (\u226510 events in 30d)",
+      "description": "Highly engaged users by event volume.",
+      "rationale": "Good for advocacy/referral programs.",
+      "sql": "WITH counts AS (\n  SELECT user_id AS uid, COUNT(*) AS evt_30d\n  FROM events\n  WHERE event_time >= CURRENT_DATE - INTERVAL '30 day'\n  GROUP BY user_id\n)\nSELECT u.id AS user_id, u.email AS identifier, c.evt_30d\nFROM counts c\nJOIN users u ON u.id = c.uid\nWHERE c.evt_30d >= 10;"
+    },
+    {
+      "name": "Dormant users (180d no activity)",
+      "description": "Users with no orders and/or events in last 180 days.",
+      "rationale": "Reactivation campaigns.",
+      "sql": "SELECT u.id AS user_id, u.email AS identifier\nFROM users u\nWHERE \n  NOT EXISTS (\n    SELECT 1 FROM orders o\n    WHERE o.user_id = u.id\n      AND o.order_date >= CURRENT_DATE - INTERVAL '180 day'\n  ) AND \n  NOT EXISTS (\n    SELECT 1 FROM events e\n    WHERE e.user_id = u.id\n      AND e.event_time >= CURRENT_DATE - INTERVAL '180 day'\n  );"
+    }
+  ]
+}
